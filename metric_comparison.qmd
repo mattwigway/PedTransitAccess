@@ -36,15 +36,31 @@ linked |>
 ```
 
 ```{r}
-pfull = linked |>
+to_broken_vals = function (x) {
+    case_when(
+        x > 1.75e8 ~ x - 1e8 + 4e6,
+        x > 0.75e8 ~ NA, # in break
+        T ~ x
+    )
+}
+
+from_broken_vals = function (x) {
+    ifelse(x > 0.75e8 + 4e6, x + 1e8 - 4e6, x)
+}
+
+x = c(100, 1000, 2e8)
+stopifnot(all(from_broken_vals(to_broken_vals(x)) == x))
+
+linked |>
     ggplot(aes(x=score, y=to_broken_vals(transit_score_delta))) +
-        geom_point(size = 0.5) +
-        geom_smooth(method = "lm") +
+        annotate("rect", xmin = -Inf, xmax = Inf, ymin=75e6, ymax=79e6, fill="gray80") +
+        geom_point(size = 0.25) +
+        geom_smooth(method = "lm", se=F, linewidth = 0.25) +
         xlab("Access to transit score") +
         ylab("Access via transit score") +
-        annotate("text", x = Inf, y = Inf, hjust = 1, vjust=1.5, label = sprintf("    Pearson correlation %.2f    \nSpearman correlation %.2f    ", cor(linked$score, linked$transit_score_delta), cor(linked$score, linked$transit_score_delta, method="spearman"))) +
+        annotate("text", x = Inf, y = Inf, hjust = 1, vjust=3.5, label = sprintf("    Pearson correlation %.2f    \nSpearman correlation %.2f    ", cor(linked$score, linked$transit_score_delta), cor(linked$score, linked$transit_score_delta, method="spearman"))) +
         scale_x_continuous(labels = scales::comma) +
-        scale_y_continuous(labels = scales::comma)#, limits = c(0, 7.5e7))
+        scale_y_continuous(breaks = to_broken_vals(c(-25e6, 0, 25e6, 50e6, 75e6, 175e6 + 0.0001)), labels = \(x) scales::comma(from_broken_vals(x)))
 
 
 ggsave("paper/figures/comparison.png", width = 6, height = 4, bg="white")
@@ -54,6 +70,31 @@ The spearman correlation is highly statistically significant.
 
 ```{r}
 lm(rank(transit_score_delta) ~ rank(score), linked) |> summary()
+```
+
+```{r}
+linked |>
+    ggplot(aes(x=cut(score, breaks=10), y=transit_score_delta)) +
+        geom_boxplot()
+```
+
+```{r}
+linked |>
+    ggplot(aes(x=score, y=transit_score_delta)) +
+        geom_point(size = 0.5) +
+        ylim(0, 70e6)
+```
+
+```{r}
+boot = vapply(1:1000, function (x) {
+    linked |>
+        slice_sample(prop=1, replace=T) |>
+        with(cor(score, transit_score_delta, method="spearman"))
+}, 0.1)
+```
+
+```{r}
+
 ```
 
 ```{r}
